@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { request, useData, useAuth, ThemeToggle, SettingsForm } from './utilities.jsx';
+import { request, useData, useAuth, SettingsForm } from './utilities.jsx';
 
 /* ── Dock.jsx ── */
 const tabs = [
@@ -152,21 +152,42 @@ export function AccountSection({ logout }) {
 }
 
 /* ── SettingsTab.jsx ── */
-const sections = [['Profile', 'Display name, username and color', ProfileSection], ['Overview', 'Stats and scores', OverviewSection], ['History', 'Past session results', HistorySection], ['App usage', 'Time spent in the app', UsageSection], ['Account', 'Password and sign out', AccountSection]];
+document.documentElement.dataset.layout = localStorage.getItem('sc-layout') || 'modern';
+const Glyph = ({ d }) => <span className="av"><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg></span>;
+const Row = ({ icon, title, sub, end = '›', danger, onClick }) => (
+  <button className="card row" onClick={onClick} style={danger ? { color: '#e5484d' } : undefined}>
+    <Glyph d={icon} /><div><b>{title}</b>{sub && <small>{sub}</small>}</div><b className="end">{end}</b>
+  </button>
+);
+const sections = [
+  ['Profile', 'Display name, username & color', ProfileSection, 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 20c0-8 14-8 14 0'],
+  ['Overview', 'Stats, charts & activity', OverviewSection, 'M4 4v16h16M8 15l3-4 3 3 4-6'],
+  ['History', 'Past session results', HistorySection, 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01'],
+  ['App usage', 'Time spent in the app', UsageSection, 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'],
+  ['Account', 'Password & sign out', AccountSection, 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3'],
+];
 export function SettingsTab({ user, logout, teacher, setTeacher }) {
   const key = 'sc-avatar-color:' + (user.id || user.username);
   const [open, setOpen] = useState(null);
   const [color, set] = useState(() => localStorage.getItem(key));
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme);
+  const [layout, setLayout] = useState(() => document.documentElement.dataset.layout);
+  const [fetching, setFetching] = useState(false);
   const setColor = c => { c ? localStorage.setItem(key, c) : localStorage.removeItem(key); set(c); };
-  const hero = <div className="card row"><span className="av" style={color ? { background: color, color: '#0e0e12' } : undefined}>{user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}</span><div><b>{user.name}</b><small>@{user.username}</small></div></div>;
+  const apply = (name, store, value, update) => { document.documentElement.dataset[name] = value; localStorage.setItem(store, value); update(value); };
+  const refresh = () => { setFetching(true); setTimeout(() => location.reload(), 600); };
+  const hero = <div className="card row"><span className="av" style={color ? { background: color, color: '#0e0e12' } : undefined}>{user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}</span><div><b>{user.name}</b><small>{[user.email, user.username && '@' + user.username].filter(Boolean).join(' · ')}</small></div></div>;
   if (open) {
     const [title, , Section] = sections.find(s => s[0] === open);
     return <>{hero}<button className="card row" onClick={() => setOpen(null)}>‹ Back</button><h2>{title}</h2><Section color={color} setColor={setColor} logout={logout} /></>;
   }
   return (<>
     {hero}
-    <div className="card row"><b>Dark mode</b><b className="end"><ThemeToggle /></b></div>
+    {sections.map(([title, sub, , icon]) => <Row key={title} icon={icon} title={title} sub={sub} onClick={() => setOpen(title)} />)}
+    <Row icon="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" title="Dark mode" end={theme === 'dark' ? 'On' : 'Off'} onClick={() => apply('theme', 'sc-mode', theme === 'dark' ? 'light' : 'dark', setTheme)} />
+    <Row icon="M4 4h16v16H4zM4 15h16" title="Toggle layout" end={layout === 'classic' ? 'Classic' : 'Modern'} onClick={() => apply('layout', 'sc-layout', layout === 'classic' ? 'modern' : 'classic', setLayout)} />
+    <Row icon="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5" title={fetching ? 'Fetching updates…' : 'Fetch updates'} end="" onClick={refresh} />
     {user.role === 'host' && <div className="card"><b>View as</b><div className="seg">{['Student', 'Teacher'].map((r, i) => <button key={r} className={teacher === !!i ? 'sel' : ''} onClick={() => setTeacher(!!i)}>{r}</button>)}</div></div>}
-    {sections.map(([t, d]) => <button className="card row" key={t} onClick={() => setOpen(t)}><div><b>{t}</b><small>{d}</small></div><b className="end">›</b></button>)}
+    <Row icon="M10 4H5v16h5M14 8l4 4-4 4M8 12h10" title="Sign out" end="" danger onClick={logout} />
   </>);
 }

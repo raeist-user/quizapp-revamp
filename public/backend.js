@@ -84,7 +84,7 @@ export function requireAuth(req, res, next) {
 
 /* ── auth-routes.js ── */
 export const auth = Router();
-const pub = u => ({ id: u._id, name: u.name, username: u.username || '', role: u.role });
+const pub = u => ({ id: u._id, name: u.name, username: u.username || '', email: u.email || '', role: u.role });
 const text = v => (typeof v === 'string' ? v.trim() : '');
 const run = fn => (req, res) => fn(req, res).catch(() => res.status(500).json({ error: 'Server error. Try again.' }));
 

@@ -198,3 +198,8 @@ main{max-width:480px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 .app{margin:0}
 .app header a{color:inherit}
 
+/* classic layout: tab bar sits under the header */
+[data-layout=classic] .app header{order:-2}
+[data-layout=classic] .app nav[data-s=dock]{order:-1;position:relative;left:auto;right:auto;bottom:auto;width:calc(100% - 24px);margin:10px auto 0;flex:none}
+[data-layout=classic] .app main{padding-bottom:24px}
+[data-layout=classic] .app #send{bottom:12px}
