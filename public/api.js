@@ -11,3 +11,4 @@ async function call(url, body, token) {
 export const login = body => call('/login', body);
 export const register = body => call('/register', body);
 export const me = token => call('/me', null, token);
+export const usernameFree = name => call('/username/' + encodeURIComponent(name));

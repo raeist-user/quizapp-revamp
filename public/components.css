@@ -32,3 +32,41 @@ main{max-width:480px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 .field input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
 .auth-box .btn{box-shadow:0 4px 0 color-mix(in srgb,var(--accent) 60%,#000);margin-bottom:4px}
 .auth-box .btn:active{transform:translateY(3px);box-shadow:0 1px 0 color-mix(in srgb,var(--accent) 60%,#000)}
+
+.field input,.field input:focus{border:0;border-bottom:2px solid #9aa5ab;border-radius:0;background:transparent;box-shadow:none;outline:none;padding:10px 2px;transition:border-color .2s}
+.field input:focus{border-bottom-color:var(--accent)}
+.auth-page{align-items:flex-start;padding-top:10dvh}
+.auth-box h1{margin-bottom:22px}
+.auth-box .btn{transition:background .25s,color .25s,box-shadow .25s}
+.auth-box .btn:disabled{opacity:1;background:#c5cbce;border-color:#c5cbce;color:#59656b;box-shadow:0 4px 0 #9aa5ab;transform:none;cursor:default}
+.auth-box form{animation:swap .3s ease}
+@keyframes swap{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){.auth-box form{animation:none}}
+.link{border:0;background:none;color:var(--accent);font:inherit;cursor:pointer}
+.field{position:relative;padding-top:16px}
+.field span{position:absolute;left:0;top:26px;color:var(--mid);pointer-events:none;transition:all .25s cubic-bezier(.34,1.56,.64,1)}
+.field input::placeholder{color:transparent;transition:color .25s}
+.field input:focus::placeholder{color:var(--mid)}
+.field input:focus+span,.field input:not(:placeholder-shown)+span{top:0;font-size:12px;color:var(--accent)}
+.field::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:3px;background:var(--accent);transform:scaleX(0);transition:transform .35s ease}
+.field:focus-within::after{transform:scaleX(1)}
+
+.field::after{transform-origin:left}
+.field[data-msg]:not([data-msg=""])::before{content:attr(data-msg);position:absolute;left:0;top:100%;font-size:11px;line-height:14px;color:#d4483b}
+
+.auth-tabs{position:relative}
+.auth-tabs .pill{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:11px;background:var(--white)}
+.auth-tabs .pill.register{transform:translateX(100%)}
+.auth-tabs a,.auth-tabs a.active{position:relative;background:none;transition:color .35s}
+.field input[name=username]{padding-right:30px}
+.mark{position:absolute;right:0;top:25px;width:24px;height:24px;fill:none;stroke:var(--accent);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform-origin:center;transition:opacity .2s,stroke .3s}
+.mark circle,.mark path{stroke-dasharray:63;stroke-dashoffset:63;transition:stroke-dasharray .35s,stroke-dashoffset .35s ease .2s}
+.mark path{stroke-width:4}
+.field[data-state] .mark{opacity:1}
+.field[data-state=""] .mark{opacity:0}
+.field[data-state=checking] .mark{animation:spin .7s linear infinite}
+.field[data-state=checking] circle{stroke-dasharray:18 45;stroke-dashoffset:0}
+.field[data-state=ok] circle,.field[data-state=bad] circle{stroke-dasharray:63 0;stroke-dashoffset:0;stroke-width:2}
+.field[data-state=ok] .yes,.field[data-state=bad] .no{stroke-dashoffset:0}
+.field[data-state=bad] .mark{stroke:#d4483b}
+@keyframes spin{to{transform:rotate(360deg)}}
