@@ -2,7 +2,7 @@ import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useNavigate } fro
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { apiRegister, apiLogin, usernameFree, useUsagePing, useAuth, AuthProvider, ThemeToggle, Field } from './utilities.jsx';
-import { UsageSection, ControlPanel, Dock, HomeTab, TestScreen, LeaderboardTab, ChatTab, SettingsTab } from './features.jsx';
+import { UsageSection, Dock, HomeTab, TestScreen, LeaderboardTab, ChatTab, SettingsTab } from './features.jsx';
 import './styles.css';
 
 /* ── Layout.jsx ── */
@@ -126,7 +126,7 @@ export function Home() {
       <main>
         {page === 'home' && <HomeTab teacher={teacher} open={go} />}
         {(page === 'reg' || page === 'syl') && <TestScreen key={page} syllabus={page === 'syl'} teacher={teacher} back={() => go('home')} />}
-        {(page === 'usage' || page === 'panel') && <><button className="card row" onClick={() => go('home')}>‹ Back</button>{page === 'usage' ? <UsageSection /> : user.role === 'host' && <ControlPanel />}</>}
+        {(page === 'usage' || page === 'panel') && <><button className="card row" onClick={() => go('home')}>‹ Back</button>{page === 'usage' ? <UsageSection /> : null}</>}
         {page === 'lb' && <LeaderboardTab name={user.name} />}
         {page === 'chat' && <ChatTab />}
         {page === 'profile' && <SettingsTab user={user} logout={logout} teacher={teacher} setTeacher={setTeacher} />}

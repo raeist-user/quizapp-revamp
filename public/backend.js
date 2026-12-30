@@ -365,6 +365,51 @@ panel.post('/notice', requireHost, async (req, res) => {
       res.json({ ok: true });
     } catch (e) { res.status(500).json({ error: 'Failed' }); }
   });
+const VALID_TAGS = ['10th'];
+function cleanTags(arr) {
+  if (!Array.isArray(arr)) return [];
+  return [...new Set(arr.map(t => String(t).trim()).filter(t => VALID_TAGS.includes(t)))];
+}
+panel.delete('/admin/users/:id', requireHost, async (req, res) => {
+    try {
+      const uid = req.params.id;
+      if (uid === req.user.id) return res.status(400).json({ error: 'Cannot delete your own account' });
+      const user = await User.findById(uid);
+      if (!user) return res.status(404).json({ error: 'User not found' });
+      await Promise.all([
+        User.findByIdAndDelete(uid),
+        UpdateReq.deleteMany({ userId: uid }),
+        LeaderboardEntry.deleteMany({ userId: uid }),
+        SessionEntry.deleteMany({ userId: uid }),
+      ]);
+      console.log('[delete-user] Purged user:', uid, user.email);
+      res.json({ ok: true });
+    } catch (e) {
+      console.error('[delete-user] Error:', e.message);
+      res.status(500).json({ error: 'Failed to delete user' });
+    }
+  });
+panel.patch('/admin/users/:id/tags', requireHost, async (req, res) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'User not found' });
+      const tags = cleanTags(req.body?.tags);
+      const user = await User.findByIdAndUpdate(req.params.id, { tags }, { new: true }).select('-password');
+      if (!user) return res.status(404).json({ error: 'User not found' });
+      res.json({ ok: true, tags: user.tags || [] });
+    } catch (e) { res.status(500).json({ error: 'Failed to update tags' }); }
+  });
+panel.get('/admin/sessions/:userId', requireHost, async (req, res) => {
+    try {
+      let uid;
+      try { uid = new mongoose.Types.ObjectId(req.params.userId); }
+      catch(castErr) { return res.status(400).json({ error: 'Invalid user ID' }); }
+      const sessions = await SessionEntry.find({ userId: uid }).sort({ date: -1 }).limit(100).lean();
+      res.json({ history: sessions.map(s => ({
+        date: s.date.toISOString(), score: s.score, total: s.total,
+        correct: s.correct, rank: s.rank, participants: s.participants, fastestMs: s.fastestMs ?? null,
+      }))});
+    } catch (e) { res.status(500).json({ error: 'Failed to fetch sessions' }); }
+  });
 /* ── server.js ── */
 if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) throw new Error('Set MONGODB_URI and JWT_SECRET');
 const app = express();

@@ -17,9 +17,9 @@ export const apiMe = token => call('/me', null, token);
 export const usernameFree = name => call('/username/' + encodeURIComponent(name));
 
 /* ── settings-api.js ── */
-export async function request(url, body) {
+export async function request(url, body, method) {
   const res = await fetch('/api' + url, {
-    method: body ? 'POST' : 'GET',
+    method: method || (body ? 'POST' : 'GET'),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('sc-token')}` },
     body: body && JSON.stringify(body),
   });

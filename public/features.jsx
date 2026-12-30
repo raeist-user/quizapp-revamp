@@ -31,6 +31,7 @@ const Icon = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} 
 const cap = 'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5';
 export function HomeTab({ teacher, open }) {
   return (<>
+    {teacher && <ControlPanel />}
     <section className="card hero">
       <div className="head"><div className="ico"><Icon d={cap} /></div><div><h2>Live Quiz</h2><p className="state"><i />No session open</p></div></div>
       <button className="join" disabled><Icon d={cap} />{teacher ? 'Start Session' : 'Join Session'}</button>
@@ -41,7 +42,6 @@ export function HomeTab({ teacher, open }) {
     </div>
     <Notice />
     <ScreenTimer onClick={() => open('usage')} />
-    {teacher && <button className="card row" onClick={() => open('panel')}><b>⚙️ Control Panel</b><b className="end">›</b></button>}
   </>);
 }
 
@@ -99,8 +99,8 @@ export function ProfileSection({ color, setColor }) {
 }
 
 /* ── OverviewSection.jsx ── */
-export function OverviewSection() {
-  const { data, error } = useData('/sessions');
+export function OverviewSection({ url = '/sessions' }) {
+  const { data, error } = useData(url);
   if (!data) return <p className="muted">{error || 'Loading…'}</p>;
   const h = data.history;
   if (!h.length) return <div className="card muted">No sessions yet. Complete a quiz to see your stats here.</div>;
@@ -117,8 +117,8 @@ export function OverviewSection() {
 }
 
 /* ── HistorySection.jsx ── */
-export function HistorySection() {
-  const { data, error } = useData('/sessions');
+export function HistorySection({ url = '/sessions' }) {
+  const { data, error } = useData(url);
   if (!data) return <p className="muted">{error || 'Loading…'}</p>;
   if (!data.history.length) return <div className="card muted">No sessions recorded yet.</div>;
   const best = Math.max(...data.history.map(e => e.score || 0));
@@ -153,24 +153,57 @@ export function ScreenTimer({ onClick }) {
 }
 
 /* ── control panel ── */
-const boxes = [['join', 'Join requests', '/admin/join-requests'], ['update', 'Update requests', '/admin/update-requests'], ['notice', 'Global notice', '/notice'], ['users', 'Registered users', '/admin/users']];
+const boxes = [
+  ['join', 'Join requests', '/admin/join-requests', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-8 14-8 14 0M19 8v6M16 11h6'],
+  ['update', 'Update requests', '/admin/update-requests', 'M11 4H4v16h16v-7M9 15l1-4 8-8 3 3-8 8z'],
+  ['notice', 'Global notice', '/notice', 'M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4'],
+  ['users', 'Registered users', '/admin/users', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-8 14-8 14 0M17 4a4 4 0 0 1 0 7M19 15c2 1 3 3 3 6'],
+];
 export function ControlPanel() {
-  const [tab, setTab] = useState('join'), [data, setData] = useState({}), [msg, setMsg] = useState('');
+  const [tab, setTab] = useState(null), [data, setData] = useState({}), [msg, setMsg] = useState('');
+  const [menu, setMenu] = useState(null), [inspect, setInspect] = useState(null), [view, setView] = useState('Overview');
+  const timer = useRef(), held = useRef(false);
   const load = () => boxes.forEach(([id, , url]) => request(url).then(d => setData(o => ({ ...o, [id]: d }))).catch(e => setMsg(e.message)));
   useEffect(load, []);
-  const list = d => (Array.isArray(d) ? d : Object.values(d || {}).find(Array.isArray) || []);
-  const act = (url, body) => request(url, body).then(() => { setMsg('Done'); load(); }).catch(e => setMsg(e.message));
-  const send = e => { e.preventDefault(); const text = new FormData(e.target).get('text'); act('/notice', { text, message: text, notice: text }); };
-  const [, , url] = boxes.find(b => b[0] === tab), rows = list(data[tab]);
-  const current = data.notice?.text ?? data.notice?.notice ?? data.notice?.message ?? '';
-  return (<>
-    <div className="tiles">{boxes.map(([id, label]) => <button key={id} className="card" onClick={() => { setTab(id); setMsg(''); }} style={id === tab ? { borderColor: 'var(--accent)' } : undefined}>{label}{id !== 'notice' && <small className="muted" style={{ display: 'block' }}>{list(data[id]).length}</small>}</button>)}</div>
-    {msg && <p className="note">{msg}</p>}
-    {tab === 'notice' ? <form className="card stack" key={current} onSubmit={send}><textarea name="text" rows="3" defaultValue={current} aria-label="Notice" style={{ font: 'inherit', color: 'var(--ink)', background: 'var(--bg)', border: '2px solid var(--edge)', borderRadius: 12, padding: 12 }} /><button className="btn">Save notice</button></form>
-      : rows.length ? rows.map(r => { const id = r.id || r._id; return <div className="card row" key={id}><div><b>{r.name || r.userName || r.currentName}</b><small>{tab === 'update' ? `${r.type || r.field || 'Change'} → ${r.newValue || r.value || r.newName || r.newUsername || ''}` : [r.email, r.username && '@' + r.username].filter(Boolean).join(' · ')}</small></div>
-        {tab !== 'users' && <span className="end" style={{ display: 'flex', gap: 6 }}><button className="btn" onClick={() => act(`${url}/${id}/approve`, {})}>✓</button><button className="btn ghost" aria-label="Reject" onClick={() => act(`${url}/${id}/reject`, {})}>✕</button></span>}</div>; })
-      : <div className="card muted">{data[tab] ? 'Nothing here' : 'Loading…'}</div>}
-  </>);
+  const act = (url, body, method) => request(url, body, method).then(() => { setMsg('Done'); load(); }).catch(e => setMsg(e.message));
+  const jr = data.join?.requests || [], ur = data.update?.requests || [], notice = data.notice?.text || '';
+  const users = [...(data.users?.users || [])].sort((a, b) => a.name.localeCompare(b.name));
+  const count = { join: jr.length, update: ur.length, notice: notice ? 'ON' : 0, users: users.length };
+  const open = u => { setInspect(u); setView('Overview'); };
+  const press = u => ({
+    onPointerDown: () => { held.current = false; timer.current = setTimeout(() => { held.current = true; navigator.vibrate?.(15); open(u); }, 500); },
+    onPointerUp: () => clearTimeout(timer.current), onPointerLeave: () => clearTimeout(timer.current), onPointerCancel: () => clearTimeout(timer.current),
+    onClick: () => { if (!held.current && u.role !== 'host') setMenu(menu === u.id ? null : u.id); },
+  });
+  const decide = (base, id) => <span className="end cp-acts"><button className="btn" aria-label="Approve" onClick={() => act(`${base}/${id}/approve`, {})}>✓</button><button className="btn ghost" aria-label="Reject" onClick={() => act(`${base}/${id}/reject`, {})}>✕</button></span>;
+  const empty = t => <p className="muted">{t}</p>;
+  const panels = {
+    join: () => jr.length ? jr.map(r => <div className="row cp-item" key={r.id}><div><b>{r.name}</b><small>{[r.email, r.username && '@' + r.username].filter(Boolean).join(' · ')}</small></div>{decide('/admin/join-requests', r.id)}</div>) : empty('No pending join requests'),
+    update: () => ur.length ? ur.map(r => <div className="row cp-item" key={r.id}><div><b>{r.userName}</b><small>{r.type} → {r.newValue}</small></div>{decide('/admin/update-requests', r.id)}</div>) : empty('No pending update requests'),
+    notice: () => <form className="stack" key={notice} onSubmit={e => { e.preventDefault(); act('/notice', { text: new FormData(e.target).get('text') }); }}><small>Broadcasts to all students</small><textarea className="cp-text" name="text" rows="3" maxLength="500" defaultValue={notice} placeholder="Type a notice for students…" aria-label="Notice" /><button className="btn">Post</button></form>,
+    users: () => users.length ? users.map(u => <div className="cp-item" key={u.id}>
+      <button className="cp-user" {...press(u)}><div><b>{u.name}</b>{u.tags.includes('10th') && <span className="cp-tag">10th</span>}{u.role === 'host' && <span className="cp-tag">Host</span>}<small>{[u.email, u.username && '@' + u.username].filter(Boolean).join(' · ')}</small></div></button>
+      <div className={'cp-slide' + (menu === u.id ? ' open' : '')}><div><div className="seg">{[['', 'No tag'], ['10th', '10th']].map(([t, l]) => <button key={l} className={(u.tags[0] || '') === t ? 'sel' : ''} onClick={() => act(`/admin/users/${u.id}/tags`, { tags: t ? [t] : [] }, 'PATCH')}>{l}</button>)}</div>
+        <div className="cp-acts"><button className="btn ghost" onClick={() => open(u)}>View profile</button><button className="btn ghost" style={{ color: '#e5484d' }} onClick={() => confirm(`Delete ${u.name}?`) && act(`/admin/users/${u.id}`, null, 'DELETE')}>Delete</button></div></div></div>
+    </div>) : empty('No registered users'),
+  };
+  if (inspect) {
+    const Section = view === 'Overview' ? OverviewSection : HistorySection;
+    return (<>
+      <button className="card row" onClick={() => setInspect(null)}>‹ Back to Control Panel</button>
+      <h2>{inspect.name}</h2>
+      <div className="seg">{['Overview', 'History'].map(v => <button key={v} className={view === v ? 'sel' : ''} onClick={() => setView(v)}>{v}</button>)}</div>
+      <Section key={view} url={`/admin/sessions/${inspect.id}`} />
+    </>);
+  }
+  return (
+    <section className="card">
+      <div className="row"><b>⚙️ Control Panel</b><button className="btn ghost end" onClick={() => { setMsg(''); load(); }}>↻ Refresh</button></div>
+      <div className="cp-row">{boxes.map(([id, label, , d]) => <button key={id} aria-label={label} title={label} aria-expanded={tab === id} className={'cp-btn' + (tab === id ? ' sel' : '')} onClick={() => { setTab(tab === id ? null : id); setMsg(''); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{!!count[id] && <span className={'cp-badge' + (id === 'users' ? ' quiet' : '')}>{count[id]}</span>}</button>)}</div>
+      {msg && <p className="note" role="status">{msg}</p>}
+      {boxes.map(([id, label]) => <div key={id} className={'cp-slide' + (tab === id ? ' open' : '')} inert={tab === id ? undefined : ''}><div><h3>{label}</h3>{panels[id]()}</div></div>)}
+    </section>
+  );
 }
 
 /* ── notice ── */
