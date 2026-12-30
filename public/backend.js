@@ -260,12 +260,146 @@ settings.post('/usage/ping', requireAuth, async (req, res) => {
   });
 
 
-/* ── control panel (copied from routes.js) ── */
+const leaderboardSchema = new mongoose.Schema({
+  userId:         { type: mongoose.Schema.Types.ObjectId, ref: 'User', unique: true },
+  userName:       { type: String },
+  totalScore:     { type: Number, default: 0 },
+  sessionsPlayed: { type: Number, default: 0 },
+  updatedAt:      { type: Date, default: Date.now },
+});
+const LeaderboardEntry = mongoose.model('LeaderboardEntry', leaderboardSchema);
+/* ── control panel (copied line by line from the old backend) ── */
+const plannedTestSchema = new mongoose.Schema({
+  title:       { type: String, required: true, trim: true, maxlength: 100 },
+  subject:     { type: String, trim: true, maxlength: 80, default: '' },
+  timerType:   { type: String, enum: ['total','perQuestion','none'], default: 'none' },
+  timerValue:  { type: Number, default: 0 },          // seconds (total) or seconds per Q
+  // 'regular' = the existing host-published, date-scheduled test flow.
+  // 'syllabus' = spun up from a TestPreset via Publish, gated by the single
+  // daily SyllabusWindow instead of per-test availFrom/availTo.
+  type:        { type: String, enum: ['regular','syllabus'], default: 'regular', index: true },
+  presetId:    { type: mongoose.Schema.Types.ObjectId, ref: 'TestPreset', default: null },
+  questions:   [{                                       // baked-in at creation time
+    text:    { type: String },
+    options: [{ type: String }],
+    correct: { type: Number },
+    // Source folder name (e.g. "10th Urdu") — same tag live quiz attaches to
+    // each question when loaded from GitHub. Lets the test-taking view pick
+    // the right font per question, exactly like the live quiz does, instead
+    // of guessing off the whole test's free-typed title/subject.
+    subject: { type: String, default: '' },
+    // Source filename (without .txt) — together with subject this is what
+    // the host's "Save & Fix" / delete-from-GitHub tools need to locate the
+    // original question in its source file.
+    chapter: { type: String, default: '' },
+  }],
+  // Source metadata (for display / audit)
+  sourceRepo:   { type: String, default: '' },
+  sourceFiles:  [{ type: String }],
+  sourceStart:  { type: Number, default: 0 },         // nth question start index
+  sourceCount:  { type: Number, default: 0 },
+  // Visibility tags — a test is only shown to students who hold at least one
+  // of these tags. Defaults to ['10th']. An EMPTY list means "everyone".
+  // (Tests created before tags existed have no field at all → also everyone.)
+  tags:        { type: [String], default: ['10th'] },
+  status:       { type: String, enum: ['active','closed'], default: 'active' },
+  // Scheduling window — test is only startable once availFrom has passed
+  // (if set) and before availTo (if set). Null means no restriction on that
+  // side. The student-facing list shows a live countdown until availFrom.
+  availFrom:    { type: Date, default: null },
+  availTo:      { type: Date, default: null },
+  createdBy:    { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  createdAt:    { type: Date, default: Date.now },
+});
+const PlannedTest = mongoose.model('PlannedTest', plannedTestSchema);
+async function resolveReattempt(req, res, decision) {
+    try {
+      const n = await Notification.findById(req.params.id);
+      if (!n || n.type !== 'reattempt_request') return res.status(404).json({ error: 'Request not found' });
+      if (n.resolution && n.resolution !== 'pending') {
+        return res.status(409).json({ error: `Already ${n.resolution}`, resolution: n.resolution });
+      }
+      const attempt = n.attemptId ? await TestAttempt.findById(n.attemptId) : null;
+      if (!attempt) return res.status(404).json({ error: 'Attempt no longer exists' });
+      const now = new Date();
+      if (decision === 'accepted') {
+        const test = await PlannedTest.findById(n.testId).select('status').lean();
+        if (!test || test.status !== 'active') return res.status(409).json({ error: 'This test is no longer active' });
+        attempt.archived = true;
+      }
+      attempt.reattemptStatus = decision;
+      attempt.reattemptResolvedAt = now;
+      await attempt.save();
+      n.resolution = decision;
+      n.resolvedAt = now;
+      n.read = true;
+      await n.save();
+      res.json({ ok: true, resolution: decision });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  }
 const noticeSchema = new mongoose.Schema({
   text:      { type: String, default: '', maxlength: 500 },
   updatedAt: { type: Date, default: Date.now },
 });
 const Notice = mongoose.model('Notice', noticeSchema);
+const testAttemptSchema = new mongoose.Schema({
+  testId:     { type: mongoose.Schema.Types.ObjectId, ref: 'PlannedTest', required: true, index: true },
+  userId:     { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  userName:   { type: String },
+  // answers[i] = chosen option index (0-3), or null = skipped
+  answers:    [{ type: Number, default: null }],
+  correct:    { type: Number, default: 0 },
+  incorrect:  { type: Number, default: 0 },
+  skipped:    { type: Number, default: 0 },
+  score:      { type: Number, default: 0 },
+  startedAt:  { type: Date, default: Date.now },
+  submittedAt:{ type: Date, default: null },
+  completed:  { type: Boolean, default: false },
+  // Tracks furthest question reached — lets a rejoining student resume exactly
+  // where they left off, and lets the server know how far the clock has run.
+  currentQIdx:{ type: Number, default: 0 },
+  // Real-world anchor for the CURRENT question's own timer (perQuestion mode).
+  // Updated only at the moment a question actually becomes visible to the
+  // student, so unused time on a question never bleeds into the next one —
+  // every question gets exactly timerValue seconds, no more, no less.
+  questionStartedAt: { type: Date, default: Date.now },
+  // True once an attempt was closed out automatically by the server because
+  // its time budget ran out while the student was away (no exit loophole).
+  autoSubmitted: { type: Boolean, default: false },
+  // Question-level reports submitted during this attempt
+  reports:    [{
+    questionIdx: Number,
+    reportedAnswer: Number,
+    note: String,
+    ts: { type: Date, default: Date.now },
+  }],
+  // Syllabus tests only — a student can ask the host to let them retake a
+  // specific completed round. One request per attempt (button disables/shows
+  // "Requested" once set); the host actions it manually, nothing automated.
+  reattemptRequested:   { type: Boolean, default: false },
+  reattemptRequestedAt: { type: Date, default: null },
+  // Host's decision on the request: 'pending' | 'accepted' | 'rejected'.
+  // (Legacy attempts with reattemptRequested=true and no status = pending.)
+  reattemptStatus:      { type: String, enum: ['none','pending','accepted','rejected'], default: 'none' },
+  reattemptResolvedAt:  { type: Date, default: null },
+  // Set when the host accepts a reattempt: the old result is kept for the
+  // host's records but no longer counts as "the" attempt, so the student can
+  // take the test again from scratch.
+  archived:             { type: Boolean, default: false },
+});
+const TestAttempt = mongoose.model('TestAttempt', testAttemptSchema);
+function cleanTags(arr) {
+  if (!Array.isArray(arr)) return [];
+  return [...new Set(arr.map(t => String(t).trim()).filter(t => VALID_TAGS.includes(t)))];
+}
+async function testMetaMap(ids) {
+  const rows = await PlannedTest.aggregate([
+    { $match: { _id: { $in: ids } } },
+    { $project: { title: 1, subject: 1, type: 1, qc: { $size: { $ifNull: ['$questions', []] } } } },
+  ]);
+  return new Map(rows.map(x => [x._id.toString(), x]));
+}
+const VALID_TAGS = ['10th'];
 function requireHost(req, res, next) {
   const auth = req.headers.authorization;
   if (!auth?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorised' });
@@ -352,24 +486,6 @@ panel.get('/admin/users', requireHost, async (req, res) => {
       }))});
     } catch (e) { res.status(500).json({ error: 'Failed' }); }
   });
-panel.get('/notice', async (req, res) => {
-    try {
-      const n = await Notice.findOne().lean();
-      res.json({ text: n?.text || '' });
-    } catch (e) { res.status(500).json({ error: 'Failed' }); }
-  });
-panel.post('/notice', requireHost, async (req, res) => {
-    try {
-      const { text } = req.body;
-      await Notice.findOneAndUpdate({}, { text: (text || '').slice(0, 500), updatedAt: new Date() }, { upsert: true });
-      res.json({ ok: true });
-    } catch (e) { res.status(500).json({ error: 'Failed' }); }
-  });
-const VALID_TAGS = ['10th'];
-function cleanTags(arr) {
-  if (!Array.isArray(arr)) return [];
-  return [...new Set(arr.map(t => String(t).trim()).filter(t => VALID_TAGS.includes(t)))];
-}
 panel.delete('/admin/users/:id', requireHost, async (req, res) => {
     try {
       const uid = req.params.id;
@@ -389,6 +505,17 @@ panel.delete('/admin/users/:id', requireHost, async (req, res) => {
       res.status(500).json({ error: 'Failed to delete user' });
     }
   });
+panel.patch('/admin/users/:id/role', requireHost, async (req, res) => {
+    try {
+      const { role } = req.body;
+      if (!['student', 'host'].includes(role)) return res.status(400).json({ error: 'Invalid role' });
+      const uid = req.params.id;
+      if (uid === req.user.id) return res.status(400).json({ error: 'Cannot change your own role' });
+      const user = await User.findByIdAndUpdate(uid, { role }, { new: true }).select('-password');
+      if (!user) return res.status(404).json({ error: 'User not found' });
+      res.json({ ok: true, role: user.role });
+    } catch (e) { res.status(500).json({ error: 'Failed to update role' }); }
+  });
 panel.patch('/admin/users/:id/tags', requireHost, async (req, res) => {
     try {
       if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'User not found' });
@@ -397,6 +524,83 @@ panel.patch('/admin/users/:id/tags', requireHost, async (req, res) => {
       if (!user) return res.status(404).json({ error: 'User not found' });
       res.json({ ok: true, tags: user.tags || [] });
     } catch (e) { res.status(500).json({ error: 'Failed to update tags' }); }
+  });
+panel.get('/admin/usage', requireHost, async (req, res) => {
+    try {
+      const back = Math.min(Math.max(parseInt(req.query.back, 10) || 0, 0), USAGE_DAYS - 1);
+      const day = usageDay(back);
+      // safety net for any old row saved without an expiry date
+      await AppUsage.deleteMany({ day: { $lt: usageDay(USAGE_DAYS - 1) } });
+      const rows = await AppUsage.find({ day, seconds: { $gt: 0 } })
+        .sort({ seconds: -1 }).populate('userId', 'name username role').lean();
+      const users = rows.filter(r => r.userId && r.userId.role === 'student')
+        .map(r => ({ name: r.userId.name, username: r.userId.username || '', seconds: Math.round(r.seconds) }));
+      res.json({ day, users });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+panel.get('/admin/tag-participation', requireHost, async (req, res) => {
+    try {
+      const tag = String(req.query.tag || '');
+      if (!VALID_TAGS.includes(tag)) return res.status(400).json({ error: 'Unknown tag' });
+      const type = req.query.type === 'syllabus' ? 'syllabus' : 'regular';
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+      const students = await User.find({ tags: tag, role: 'student' }).select('name username createdAt').lean();
+      const ids = students.map(s => s._id);
+      const attempts = await TestAttempt.find({ userId: { $in: ids }, $or: [{ startedAt: { $gte: since } }, { submittedAt: { $gte: since } }] })
+        .select('testId userId score correct incorrect skipped completed startedAt submittedAt').lean();
+      const meta = await testMetaMap([...new Set(attempts.map(a => a.testId.toString()))].map(id => new mongoose.Types.ObjectId(id)));
+
+      const byUser = new Map();
+      for (const a of attempts) {
+        const t = meta.get(a.testId.toString());
+        if (!t) continue;
+        if ((t.type === 'syllabus') !== (type === 'syllabus')) continue;
+        if (!byUser.has(a.userId.toString())) byUser.set(a.userId.toString(), []);
+        byUser.get(a.userId.toString()).push({
+          testTitle: t.title, score: a.score || 0, total: t.qc, completed: !!a.completed,
+          at: a.submittedAt || a.startedAt,
+        });
+      }
+      const participated = [], notParticipated = [];
+      students.sort((a, b) => a.name.localeCompare(b.name));
+      for (const s of students) {
+        const row = { id: s._id, name: s.name, username: s.username || '' };
+        const list = byUser.get(s._id.toString());
+        if (list) participated.push({ ...row, attempts: list }); else notParticipated.push(row);
+      }
+      res.json({ tag, type, participated, notParticipated });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+panel.get('/admin/users/:id/attempts', requireHost, async (req, res) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ error: 'User not found' });
+      const attempts = await TestAttempt.find({ userId: req.params.id })
+        .select('testId score correct incorrect skipped completed startedAt submittedAt archived autoSubmitted')
+        .sort({ startedAt: -1 }).limit(300).lean();
+      const meta = await testMetaMap([...new Set(attempts.map(a => a.testId.toString()))].map(id => new mongoose.Types.ObjectId(id)));
+      res.json({ attempts: attempts.map(a => {
+        const t = meta.get(a.testId.toString()) || {};
+        return {
+          id: a._id, testTitle: t.title || '(deleted test)', type: t.type === 'syllabus' ? 'syllabus' : 'regular',
+          score: a.score || 0, total: t.qc || 0, correct: a.correct || 0, incorrect: a.incorrect || 0, skipped: a.skipped || 0,
+          completed: !!a.completed, archived: !!a.archived, at: a.submittedAt || a.startedAt,
+        };
+      })});
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+panel.get('/notice', async (req, res) => {
+    try {
+      const n = await Notice.findOne().lean();
+      res.json({ text: n?.text || '' });
+    } catch (e) { res.status(500).json({ error: 'Failed' }); }
+  });
+panel.post('/notice', requireHost, async (req, res) => {
+    try {
+      const { text } = req.body;
+      await Notice.findOneAndUpdate({}, { text: (text || '').slice(0, 500), updatedAt: new Date() }, { upsert: true });
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ error: 'Failed' }); }
   });
 panel.get('/admin/sessions/:userId', requireHost, async (req, res) => {
     try {
@@ -410,6 +614,32 @@ panel.get('/admin/sessions/:userId', requireHost, async (req, res) => {
       }))});
     } catch (e) { res.status(500).json({ error: 'Failed to fetch sessions' }); }
   });
+panel.get('/notifications', requireHost, async (req, res) => {
+    try {
+      const query = {};
+      if (req.query.type === 'syllabus_attempt' || req.query.type === 'reattempt_request') query.type = req.query.type;
+      const notifications = await Notification.find(query).sort({ createdAt: -1 }).limit(200).lean();
+      const unreadCount = await Notification.countDocuments({ read: false });
+      res.json({ notifications, unreadCount });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+panel.post('/notifications/:id/read', requireHost, async (req, res) => {
+    try {
+      await Notification.findByIdAndUpdate(req.params.id, { read: true });
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+panel.post('/notifications/read-all', requireHost, async (req, res) => {
+    try {
+      const query = {};
+      if (req.query.type === 'syllabus_attempt' || req.query.type === 'reattempt_request') query.type = req.query.type;
+      await Notification.updateMany({ ...query, read: false }, { read: true });
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+panel.post('/notifications/:id/accept-reattempt', requireHost, (req, res) => resolveReattempt(req, res, 'accepted'));
+panel.post('/notifications/:id/reject-reattempt', requireHost, (req, res) => resolveReattempt(req, res, 'rejected'));
+
 /* ── server.js ── */
 if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) throw new Error('Set MONGODB_URI and JWT_SECRET');
 const app = express();
