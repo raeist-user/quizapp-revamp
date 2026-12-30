@@ -212,9 +212,9 @@ main{max-width:480px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 .app .cp-btn.sel{border-color:var(--accent);color:var(--accent)}
 .app .cp-badge{position:absolute;top:-7px;right:-5px;background:#e5484d;color:#fff;border-radius:10px;padding:0 6px;font-size:11px}
 .app .cp-badge.quiet{top:auto;bottom:2px;right:4px;background:none;color:var(--mid)}
-.app .cp-slide{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .35s ease,opacity .3s,visibility .35s}
-.app .cp-slide>div{overflow:hidden;min-height:0}
-.app .cp-slide.open{grid-template-rows:1fr;opacity:1;visibility:visible}
+.app .cp-slide{display:none}
+.app .cp-slide.open{display:block;animation:cp-in .18s ease-out}
+@keyframes cp-in{from{opacity:0;transform:translateY(-8px)}}
 .app .cp-slide h3{margin:14px 0 8px}
 .app .cp-item{padding:10px 0;border-top:1px solid var(--line)}
 .app .cp-user{width:100%;border:0;background:none;text-align:left;padding:0;-webkit-touch-callout:none}
@@ -222,3 +222,8 @@ main{max-width:480px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 .app .cp-tag{margin-left:8px;padding:1px 7px;border-radius:8px;background:var(--faint);color:var(--accent);font-size:11px}
 .app .cp-acts{display:flex;gap:6px;margin-top:6px}
 .app .cp-text{font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--edge);border-radius:12px;padding:12px}
+.app .cp-refresh{margin-left:auto;padding:7px 12px;border-radius:10px;border:1px solid var(--edge);background:var(--faint);font-size:12px}
+.app .cp-acts .btn{padding:8px 14px;border-radius:10px;font-size:13px}
+.app .cp-acts.end{margin:0 0 0 auto;flex:none}
+.app .cp-item .seg{margin-top:8px}
+.app .cp-item button{touch-action:manipulation;user-select:none}

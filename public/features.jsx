@@ -166,6 +166,10 @@ export function ControlPanel() {
   const load = () => boxes.forEach(([id, , url]) => request(url).then(d => setData(o => ({ ...o, [id]: d }))).catch(e => setMsg(e.message)));
   useEffect(load, []);
   const act = (url, body, method) => request(url, body, method).then(() => { setMsg('Done'); load(); }).catch(e => setMsg(e.message));
+  const setTag = (id, tags) => {
+    setData(o => ({ ...o, users: { users: o.users.users.map(u => (u.id === id ? { ...u, tags } : u)) } }));
+    request(`/admin/users/${id}/tags`, { tags }, 'PATCH').catch(e => { setMsg(e.message); load(); });
+  };
   const jr = data.join?.requests || [], ur = data.update?.requests || [], notice = data.notice?.text || '';
   const users = [...(data.users?.users || [])].sort((a, b) => a.name.localeCompare(b.name));
   const count = { join: jr.length, update: ur.length, notice: notice ? 'ON' : 0, users: users.length };
@@ -183,7 +187,7 @@ export function ControlPanel() {
     notice: () => <form className="stack" key={notice} onSubmit={e => { e.preventDefault(); act('/notice', { text: new FormData(e.target).get('text') }); }}><small>Broadcasts to all students</small><textarea className="cp-text" name="text" rows="3" maxLength="500" defaultValue={notice} placeholder="Type a notice for students…" aria-label="Notice" /><button className="btn">Post</button></form>,
     users: () => users.length ? users.map(u => <div className="cp-item" key={u.id}>
       <button className="cp-user" {...press(u)}><div><b>{u.name}</b>{u.tags.includes('10th') && <span className="cp-tag">10th</span>}{u.role === 'host' && <span className="cp-tag">Host</span>}<small>{[u.email, u.username && '@' + u.username].filter(Boolean).join(' · ')}</small></div></button>
-      <div className={'cp-slide' + (menu === u.id ? ' open' : '')}><div><div className="seg">{[['', 'No tag'], ['10th', '10th']].map(([t, l]) => <button key={l} className={(u.tags[0] || '') === t ? 'sel' : ''} onClick={() => act(`/admin/users/${u.id}/tags`, { tags: t ? [t] : [] }, 'PATCH')}>{l}</button>)}</div>
+      <div className={'cp-slide' + (menu === u.id ? ' open' : '')}><div><div className="seg">{[['', 'No tag'], ['10th', '10th']].map(([t, l]) => <button key={l} className={(u.tags[0] || '') === t ? 'sel' : ''} onClick={() => setTag(u.id, t ? [t] : [])}>{l}</button>)}</div>
         <div className="cp-acts"><button className="btn ghost" onClick={() => open(u)}>View profile</button><button className="btn ghost" style={{ color: '#e5484d' }} onClick={() => confirm(`Delete ${u.name}?`) && act(`/admin/users/${u.id}`, null, 'DELETE')}>Delete</button></div></div></div>
     </div>) : empty('No registered users'),
   };
@@ -198,7 +202,7 @@ export function ControlPanel() {
   }
   return (
     <section className="card">
-      <div className="row"><b>⚙️ Control Panel</b><button className="btn ghost end" onClick={() => { setMsg(''); load(); }}>↻ Refresh</button></div>
+      <div className="row"><b>⚙️ Control Panel</b><button className="cp-refresh" onClick={() => { setMsg(''); load(); }}>↻ Refresh</button></div>
       <div className="cp-row">{boxes.map(([id, label, , d]) => <button key={id} aria-label={label} title={label} aria-expanded={tab === id} className={'cp-btn' + (tab === id ? ' sel' : '')} onClick={() => { setTab(tab === id ? null : id); setMsg(''); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>{!!count[id] && <span className={'cp-badge' + (id === 'users' ? ' quiet' : '')}>{count[id]}</span>}</button>)}</div>
       {msg && <p className="note" role="status">{msg}</p>}
       {boxes.map(([id, label]) => <div key={id} className={'cp-slide' + (tab === id ? ' open' : '')} inert={tab === id ? undefined : ''}><div><h3>{label}</h3>{panels[id]()}</div></div>)}
