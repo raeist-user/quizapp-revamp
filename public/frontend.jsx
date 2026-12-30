@@ -2,7 +2,7 @@ import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useNavigate } fro
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { apiRegister, apiLogin, usernameFree, useUsagePing, useAuth, AuthProvider, ThemeToggle, Field } from './utilities.jsx';
-import { Dock, HomeTab, TestScreen, LeaderboardTab, ChatTab, SettingsTab } from './features.jsx';
+import { UsageSection, ControlPanel, Dock, HomeTab, TestScreen, LeaderboardTab, ChatTab, SettingsTab } from './features.jsx';
 import './styles.css';
 
 /* ── Layout.jsx ── */
@@ -110,7 +110,7 @@ export function Register() {
 }
 
 /* ── Home.jsx ── */
-const titles = { home: 'Shadab Coaching Centre', lb: 'Leaderboard', chat: '#Chatbox', profile: 'Settings', reg: 'Regular Test', syl: 'Syllabus Test' };
+const titles = { home: 'Shadab Coaching Centre', lb: 'Leaderboard', chat: '#Chatbox', profile: 'Settings', usage: 'App usage', panel: 'Control Panel', reg: 'Regular Test', syl: 'Syllabus Test' };
 export function Home() {
   const { user, loading, logout } = useAuth();
   const [page, setPage] = useState('home');
@@ -126,11 +126,12 @@ export function Home() {
       <main>
         {page === 'home' && <HomeTab teacher={teacher} open={go} />}
         {(page === 'reg' || page === 'syl') && <TestScreen key={page} syllabus={page === 'syl'} teacher={teacher} back={() => go('home')} />}
+        {(page === 'usage' || page === 'panel') && <><button className="card row" onClick={() => go('home')}>‹ Back</button>{page === 'usage' ? <UsageSection /> : user.role === 'host' && <ControlPanel />}</>}
         {page === 'lb' && <LeaderboardTab name={user.name} />}
         {page === 'chat' && <ChatTab />}
         {page === 'profile' && <SettingsTab user={user} logout={logout} teacher={teacher} setTeacher={setTeacher} />}
       </main>
-      <Dock tab={page === 'reg' || page === 'syl' ? 'home' : page} onChange={go} />
+      <Dock tab={['reg', 'syl', 'usage', 'panel'].includes(page) ? 'home' : page} onChange={go} />
     </div>
   );
 }

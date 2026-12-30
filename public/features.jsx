@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { request, useData, useAuth, SettingsForm } from './utilities.jsx';
 
@@ -38,7 +39,9 @@ export function HomeTab({ teacher, open }) {
       <button className="card" onClick={() => open('reg')}><span className="ico"><Icon d="M8 4H5v17h14V4h-3M8 3h8v4H8zM8 12h8M8 16h5" /></span>Regular Test</button>
       <button className="card" onClick={() => open('syl')}><span className="ico"><Icon d="M3 6h6l2 3h10v11H3z" /></span>Syllabus Test</button>
     </div>
-    <div className="card"><b>Notice from Host</b><p className="muted">No notices yet.</p></div>
+    <Notice />
+    <ScreenTimer onClick={() => open('usage')} />
+    {teacher && <button className="card row" onClick={() => open('panel')}><b>⚙️ Control Panel</b><b className="end">›</b></button>}
   </>);
 }
 
@@ -133,7 +136,47 @@ const time = s => (s >= 3600 ? `${Math.floor(s / 3600)} hr ` : '') + `${Math.flo
 export function UsageSection() {
   const { data, error } = useData('/usage/me');
   if (!data) return <p className="muted">{error || 'Loading…'}</p>;
-  return data.days.map((d, i) => <div className="card row" key={d.day}><span>{i ? d.day : 'Today'}</span><b className="end">{time(d.seconds)}</b></div>);
+  const days = [...data.days].reverse(), max = Math.max(60, ...days.map(d => d.seconds));
+  return (<>
+    <div className="tiles">{[['Today', time(data.days[0].seconds)], ['Daily average', time(days.reduce((a, d) => a + d.seconds, 0) / days.length)]].map(([l, v]) => <div className="card" key={l}><small className="muted">{l}</small><b style={{ display: 'block' }}>{v}</b></div>)}</div>
+    <div className="card"><b>Last 7 days</b><div className="bars">{days.map((d, i) => <div key={d.day}><small>{Math.round(d.seconds / 60)}m</small><i style={{ height: `${d.seconds / max * 70}%` }} /><small>{i === days.length - 1 ? 'Today' : new Date(d.day + 'T00:00').toLocaleDateString(undefined, { weekday: 'short' })}</small></div>)}</div></div>
+  </>);
+}
+
+/* ── screen timer ── */
+export function ScreenTimer({ onClick }) {
+  const { data } = useData('/usage/me');
+  const [extra, setExtra] = useState(0);
+  useEffect(() => { const id = setInterval(() => document.hidden || setExtra(x => x + 1), 1000); return () => clearInterval(id); }, []);
+  const s = Math.floor((data?.days[0].seconds || 0) + extra);
+  return <button className="card row" onClick={onClick}><span className="ring" style={{ background: `conic-gradient(var(--accent) ${s % 60 * 6}deg, var(--edge) 0)` }} /><div><small>Used today</small><b>{data ? `${time(s)} ${s % 60} s` : '…'}</b></div><b className="end">›</b></button>;
+}
+
+/* ── control panel ── */
+const boxes = [['join', 'Join requests', '/admin/join-requests'], ['update', 'Update requests', '/admin/update-requests'], ['notice', 'Global notice', '/notice'], ['users', 'Registered users', '/admin/users']];
+export function ControlPanel() {
+  const [tab, setTab] = useState('join'), [data, setData] = useState({}), [msg, setMsg] = useState('');
+  const load = () => boxes.forEach(([id, , url]) => request(url).then(d => setData(o => ({ ...o, [id]: d }))).catch(e => setMsg(e.message)));
+  useEffect(load, []);
+  const list = d => (Array.isArray(d) ? d : Object.values(d || {}).find(Array.isArray) || []);
+  const act = (url, body) => request(url, body).then(() => { setMsg('Done'); load(); }).catch(e => setMsg(e.message));
+  const send = e => { e.preventDefault(); const text = new FormData(e.target).get('text'); act('/notice', { text, message: text, notice: text }); };
+  const [, , url] = boxes.find(b => b[0] === tab), rows = list(data[tab]);
+  const current = data.notice?.text ?? data.notice?.notice ?? data.notice?.message ?? '';
+  return (<>
+    <div className="tiles">{boxes.map(([id, label]) => <button key={id} className="card" onClick={() => { setTab(id); setMsg(''); }} style={id === tab ? { borderColor: 'var(--accent)' } : undefined}>{label}{id !== 'notice' && <small className="muted" style={{ display: 'block' }}>{list(data[id]).length}</small>}</button>)}</div>
+    {msg && <p className="note">{msg}</p>}
+    {tab === 'notice' ? <form className="card stack" key={current} onSubmit={send}><textarea name="text" rows="3" defaultValue={current} aria-label="Notice" style={{ font: 'inherit', color: 'var(--ink)', background: 'var(--bg)', border: '2px solid var(--edge)', borderRadius: 12, padding: 12 }} /><button className="btn">Save notice</button></form>
+      : rows.length ? rows.map(r => { const id = r.id || r._id; return <div className="card row" key={id}><div><b>{r.name || r.userName || r.currentName}</b><small>{tab === 'update' ? `${r.type || r.field || 'Change'} → ${r.newValue || r.value || r.newName || r.newUsername || ''}` : [r.email, r.username && '@' + r.username].filter(Boolean).join(' · ')}</small></div>
+        {tab !== 'users' && <span className="end" style={{ display: 'flex', gap: 6 }}><button className="btn" onClick={() => act(`${url}/${id}/approve`, {})}>✓</button><button className="btn ghost" aria-label="Reject" onClick={() => act(`${url}/${id}/reject`, {})}>✕</button></span>}</div>; })
+      : <div className="card muted">{data[tab] ? 'Nothing here' : 'Loading…'}</div>}
+  </>);
+}
+
+/* ── notice ── */
+export function Notice() {
+  const { data } = useData('/notice');
+  return <div className="card"><b>Notice from Host</b><p className="muted">{data?.text || data?.notice || data?.message || 'No notices yet.'}</p></div>;
 }
 
 /* ── AccountSection.jsx ── */

@@ -259,6 +259,112 @@ settings.post('/usage/ping', requireAuth, async (req, res) => {
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
+
+/* ── control panel (copied from routes.js) ── */
+const noticeSchema = new mongoose.Schema({
+  text:      { type: String, default: '', maxlength: 500 },
+  updatedAt: { type: Date, default: Date.now },
+});
+const Notice = mongoose.model('Notice', noticeSchema);
+function requireHost(req, res, next) {
+  const auth = req.headers.authorization;
+  if (!auth?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorised' });
+  try {
+    req.user = jwt.verify(auth.slice(7), JWT_SECRET);
+    if (req.user.role !== 'host') return res.status(403).json({ error: 'Host access required' });
+    next();
+  } catch { res.status(401).json({ error: 'Invalid token' }); }
+}
+const panel = Router();
+panel.get('/admin/join-requests', requireHost, async (req, res) => {
+    try {
+      const reqs = await PendingReg.find().sort({ createdAt: 1 }).lean();
+      res.json({ requests: reqs.map(r => ({ id: r._id, name: r.name, email: r.email, username: r.username || '', createdAt: r.createdAt })) });
+    } catch (e) { res.status(500).json({ error: 'Failed' }); }
+  });
+panel.post('/admin/join-requests/:id/approve', requireHost, async (req, res) => {
+    try {
+      console.log('[approve] DB:', mongoose.connection.db.databaseName);
+      const pr = await PendingReg.findById(req.params.id);
+      if (!pr) return res.status(404).json({ error: 'Request not found' });
+      // Check email conflict only if email was provided
+      if (pr.email && await User.findOne({ email: pr.email })) {
+        await PendingReg.findByIdAndDelete(pr._id);
+        return res.status(400).json({ error: 'Email already registered' });
+      }
+      const newUserDoc = {
+        name: pr.name,
+        username: pr.username || undefined,
+        password: pr.password,
+        role: 'student',
+        status: 'approved',
+      };
+      // Only set email if it was provided — omit entirely to avoid sparse-index conflict
+      if (pr.email) newUserDoc.email = pr.email;
+      const newUser = await User.create(newUserDoc);
+      console.log('[approve] User created:', newUser._id, newUser.email);
+      await PendingReg.findByIdAndDelete(pr._id);
+      res.json({ ok: true });
+    } catch (e) {
+      console.error('[approve] Error:', e.message, e.code);
+      if (e.code === 11000) return res.status(400).json({ error: 'Username or email conflict' });
+      res.status(500).json({ error: 'Failed' });
+    }
+  });
+panel.post('/admin/join-requests/:id/reject', requireHost, async (req, res) => {
+    try {
+      await PendingReg.findByIdAndDelete(req.params.id);
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ error: 'Failed' }); }
+  });
+panel.get('/admin/update-requests', requireHost, async (req, res) => {
+    try {
+      const reqs = await UpdateReq.find({ status: 'pending' }).sort({ createdAt: 1 }).lean();
+      res.json({ requests: reqs.map(r => ({ id: r._id, userId: String(r.userId), userName: r.userName || '', type: r.type, newValue: r.newValue, createdAt: r.createdAt })) });
+    } catch (e) { res.status(500).json({ error: 'Failed' }); }
+  });
+panel.post('/admin/update-requests/:id/approve', requireHost, async (req, res) => {
+    try {
+      const ur = await UpdateReq.findById(req.params.id);
+      if (!ur) return res.status(404).json({ error: 'Request not found' });
+      const update = ur.type === 'name' ? { name: ur.newValue } : { username: ur.newValue };
+      await User.findByIdAndUpdate(ur.userId, update);
+      ur.status = 'approved'; await ur.save();
+      res.json({ ok: true });
+    } catch (e) {
+      if (e.code === 11000) return res.status(400).json({ error: 'Username already taken' });
+      res.status(500).json({ error: 'Failed' });
+    }
+  });
+panel.post('/admin/update-requests/:id/reject', requireHost, async (req, res) => {
+    try {
+      await UpdateReq.findByIdAndUpdate(req.params.id, { status: 'rejected' });
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ error: 'Failed' }); }
+  });
+panel.get('/admin/users', requireHost, async (req, res) => {
+    try {
+      const users = await User.find().sort({ createdAt: 1 }).select('-password').lean();
+      res.json({ users: users.map(u => ({
+        id: u._id, name: u.name, email: u.email || '', username: u.username || '',
+        role: u.role, status: u.status, createdAt: u.createdAt,
+        tags: u.tags || [],
+      }))});
+    } catch (e) { res.status(500).json({ error: 'Failed' }); }
+  });
+panel.get('/notice', async (req, res) => {
+    try {
+      const n = await Notice.findOne().lean();
+      res.json({ text: n?.text || '' });
+    } catch (e) { res.status(500).json({ error: 'Failed' }); }
+  });
+panel.post('/notice', requireHost, async (req, res) => {
+    try {
+      const { text } = req.body;
+      await Notice.findOneAndUpdate({}, { text: (text || '').slice(0, 500), updatedAt: new Date() }, { upsert: true });
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ error: 'Failed' }); }
+  });
 /* ── server.js ── */
 if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) throw new Error('Set MONGODB_URI and JWT_SECRET');
 const app = express();
@@ -278,6 +384,7 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '10kb' }));
 app.use('/api', auth);
 app.use('/api', settings);
+app.use('/api', panel);
 app.use(express.static(dist));
 app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
 await connectDB();
