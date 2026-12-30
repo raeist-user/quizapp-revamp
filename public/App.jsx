@@ -8,8 +8,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/" element={<Home />} />
       <Route element={<Layout />}>
-        <Route path="/" element={<Home />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Route>
     </Routes>
