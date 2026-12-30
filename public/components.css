@@ -13,8 +13,7 @@ main{max-width:480px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 .note{padding:10px 12px;border-radius:10px;background:var(--faint)}
 :focus-visible{outline:3px solid #ffb020;outline-offset:2px}
 .muted{color:var(--mid)}
-.auth-page{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:56px 20px 24px}
-.auth-theme{position:absolute;top:14px;right:16px}
+.auth-page{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 20px}
 .auth-box{width:100%;max-width:400px;padding:28px 22px;border-radius:18px}
 .auth-box h1{font-size:23px;line-height:1.25;margin-bottom:4px}
 .auth-box>.muted{margin-bottom:22px}
@@ -22,3 +21,14 @@ main{max-width:480px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 .auth-tabs a{flex:1;text-align:center;padding:9px;border-radius:7px;font-weight:700;color:var(--mid);text-decoration:none}
 .auth-tabs a.active{background:var(--white);color:var(--accent)}
 .field input{width:100%;min-width:0}
+.auth-box{position:relative;overflow:hidden;text-align:center}
+.auth-box::after{content:"";position:absolute;top:-70px;right:-70px;width:180px;height:180px;border-radius:50%;background:repeating-radial-gradient(circle,color-mix(in srgb,var(--accent) 8%,transparent) 0 10px,transparent 10px 22px);pointer-events:none}
+.ico{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 12px;border-radius:16px;background:var(--faint);color:var(--accent)}
+.ico svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.auth-box form{text-align:left}
+.auth-tabs{padding:4px;border:0;border-radius:14px}
+.auth-tabs a{border-radius:11px}
+.field input{border-radius:14px;background:var(--white)}
+.field input:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)}
+.auth-box .btn{box-shadow:0 4px 0 color-mix(in srgb,var(--accent) 60%,#000);margin-bottom:4px}
+.auth-box .btn:active{transform:translateY(3px);box-shadow:0 1px 0 color-mix(in srgb,var(--accent) 60%,#000)}

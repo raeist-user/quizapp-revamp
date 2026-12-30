@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Field from './Field.jsx';
-import ThemeToggle from './ThemeToggle.jsx';
 export default function AuthForm({ tab, fields, action, onSubmit }) {
   const [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const submit = async e => {
@@ -12,9 +11,9 @@ export default function AuthForm({ tab, fields, action, onSubmit }) {
   };
   return (
     <div className="auth-page">
-      <div className="auth-theme"><ThemeToggle /></div>
       <div className="card auth-box">
-        <h1>📚 Shadab Coaching Centre</h1>
+        <div className="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5" /></svg></div>
+        <h1>Shadab Coaching Centre</h1>
         <p className="muted">Sign in to join or host live quizzes</p>
         <nav className="auth-tabs">
           <Link to="/login" className={tab === 'login' ? 'active' : ''}>Sign in</Link>
