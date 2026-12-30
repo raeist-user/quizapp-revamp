@@ -1,0 +1,15 @@
+header{display:flex;justify-content:space-between;align-items:center;padding:16px;background:var(--white);border-bottom:1px solid var(--edge);font-size:18px;font-weight:600}
+header a{color:var(--ink);text-decoration:none}
+.theme{border:0;background:none;color:var(--mid);font-size:22px;cursor:pointer}
+main{max-width:480px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--white);border:2px solid var(--edge);border-radius:14px;box-shadow:0 4px 0 var(--edge);padding:18px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.btn{display:block;text-align:center;padding:14px;border-radius:12px;border:1px solid var(--accent);background:var(--accent);color:var(--white);font:700 14px Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.btn.ghost{background:var(--faint);border-color:var(--edge);color:var(--ink)}
+.btn:disabled{opacity:.6}
+.field{display:flex;flex-direction:column;gap:6px;font-weight:700}
+.field input{padding:13px;border:2px solid var(--edge);border-radius:12px;background:var(--bg);color:var(--ink);font:500 16px Inter,system-ui,sans-serif}
+.note{padding:10px 12px;border-radius:10px;background:var(--faint)}
+:focus-visible{outline:3px solid #ffb020;outline-offset:2px}
+.muted{color:var(--mid)}
