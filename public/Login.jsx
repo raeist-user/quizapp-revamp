@@ -1,10 +1,10 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import AuthForm from './AuthForm.jsx';
 import { useAuth } from './AuthContext.jsx';
 export default function Login() {
   const { login } = useAuth(), go = useNavigate();
-  return <AuthForm title="Log in" action="Log in"
-    fields={[{ name: 'identifier', label: 'Username or email', autoComplete: 'username' }, { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password' }]}
-    onSubmit={async v => { await login(v); go('/'); }}
-    footer={<p className="muted">New here? <Link to="/register">Create account</Link></p>} />;
+  return <AuthForm key="login" tab="login" action="Sign in"
+    fields={[{ name: 'identifier', label: 'Email or username', placeholder: 'you@gmail.com or your_username', autoComplete: 'username', autoCapitalize: 'none', spellCheck: false },
+      { name: 'password', label: 'Password', type: 'password', placeholder: '••••••••', autoComplete: 'current-password' }]}
+    onSubmit={async v => { await login(v); go('/'); }} />;
 }

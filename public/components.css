@@ -13,3 +13,12 @@ main{max-width:480px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 .note{padding:10px 12px;border-radius:10px;background:var(--faint)}
 :focus-visible{outline:3px solid #ffb020;outline-offset:2px}
 .muted{color:var(--mid)}
+.auth-page{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:56px 20px 24px}
+.auth-theme{position:absolute;top:14px;right:16px}
+.auth-box{width:100%;max-width:400px;padding:28px 22px;border-radius:18px}
+.auth-box h1{font-size:23px;line-height:1.25;margin-bottom:4px}
+.auth-box>.muted{margin-bottom:22px}
+.auth-tabs{display:flex;gap:3px;padding:3px;margin-bottom:20px;background:var(--faint);border:1px solid var(--edge);border-radius:10px}
+.auth-tabs a{flex:1;text-align:center;padding:9px;border-radius:7px;font-weight:700;color:var(--mid);text-decoration:none}
+.auth-tabs a.active{background:var(--white);color:var(--accent)}
+.field input{width:100%;min-width:0}
